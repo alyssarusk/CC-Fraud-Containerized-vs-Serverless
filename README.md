@@ -16,6 +16,10 @@
 ├── scaler.joblib       # Generated after training
 └── model_info.json     # Generated after training
 ```
+---
+## Prerequisite
+
+Make sure you download `creditcard.csv` from the Google Drive (file is too large for git).
 
 ---
 
