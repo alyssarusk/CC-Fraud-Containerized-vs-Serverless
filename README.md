@@ -49,30 +49,68 @@ curl -X POST http://localhost:8080/predict \
   -d '{"Time":406.0,"Amount":29.99,"V1":-1.36,"V2":-0.07,"V3":2.54,"V4":1.38,"V5":-0.34,"V6":0.46,"V7":0.24,"V8":0.10,"V9":0.36,"V10":0.09,"V11":-0.55,"V12":-0.62,"V13":-0.99,"V14":-0.31,"V15":1.47,"V16":-0.47,"V17":0.21,"V18":0.03,"V19":0.40,"V20":0.25,"V21":-0.02,"V22":0.28,"V23":-0.11,"V24":0.07,"V25":0.13,"V26":-0.19,"V27":0.13,"V28":-0.02}'
 ```
 
+Container local test commands
+* Need to generate `model.jobib` before starting Docker
+```bash
+docker build -t fraud-api .
+docker image
+docker run -p 8080:8080 fraud-api
+```
+
 ---
 
 ## Step 3A - Deploy to Cloud Run (Containerized)
+Install google clout cli
+```bash
+brew install --cask google-cloud-sdk 
+```
 
 ```bash
 # Authenticate
 gcloud auth login
 gcloud config set project YOUR_PROJECT_ID
 
-# Build and push the Docker image
+# TODO need to know the purpose
+gcloud services enable cloudbuild.googleapis.com run.googleapis.com
 gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/fraud-detect-api
+
+# TODO need to know the purpose . git ignored need to be uploaded to the cloud
+echo '.git' > .gcloudignore
+echo '!model.joblib' >> .gcloudignore
 
 # Deploy to Cloud Run
 gcloud run deploy fraud-detect-api \
-  --image gcr.io/YOUR_PROJECT_ID/fraud-detect-api \
-  --platform managed \
+  --source . \
   --allow-unauthenticated \
-  --region us-central1 \
-  --memory 512Mi \
-  --concurrency 80
+  --region us-west1 \
+  --memory 1Gi \
+  --max-instances 10 \
+  --concurrency 10
 ```
 
-Note the deployed URL - you'll use it in the test script.
+# TODO clean up
+* Concurrency 10 - Default 80. Standard Python and scikit-learn models process requests one at a time (single-threaded). If you allowed 80 requests to hit one container simultaneously, 79 of them would be stuck in line waiting for the CPU. Your load-test would report massive latency delays. By dropping it to 10, you allow a small queue, but you force Google Cloud  to spin up a new container much earlier when traffic spikes, keeping your API responsive.
+* Max Instance 10 - Default 100. The "Why": Since you will be running an automated script to hammer this API with traffic, Cloud Run's default behavior would be to spin up dozens or hundreds of servers instantly to handle the load. Capping this at 10 puts a hard ceiling on your infrastructure. It guarantees that no matter how aggressive your test script gets, you won't accidentally burn through your student free-tier credits.
+* Memory 1Gi - Default 512Mi. The "Why": Machine learning models are memory-hungry. When your container starts, it has to load the entire operating system, the FastAPI framework, and unpack your serialized joblib Random Forest model entirely into RAM. 512 Megabytes is dangerously close to the limit and often causes "Out of Memory" (OOM) crashes during inference. 1 Gigabyte gives the API plenty of breathing room to process incoming transaction data. 
+* Closest region us-west1 - Network latency—the physical time it takes for a signal to travel across fiber optic cables—can skew your benchmark results. If your testing script runs on a laptop in California, but your API is in Virginia (us-east4), every request takes an extra 60+ milliseconds just traveling across the country. Deploying to us-west1 (Oregon) ensures the API is geographically close to you, meaning your benchmark will accurately measure the processing time of the model rather than internet travel time.
+* Removed image tag `--image gcr.io/YOUR_PROJECT_ID/fraud-detect-api \` because it was not generated so its not found, 
 
+### Pause instance
+```bash
+gcloud run services update fraud-detect-api \
+  --scaling=0 \
+  --region us-west1
+```
+
+### Resume Instance
+```bash
+gcloud run services update fraud-detect-api \
+  --scaling=auto \
+  --max-instances 10 \
+  --region us-west1
+```
+
+### 
 ---
 
 ## Step 3B - Deploy to Cloud Functions (Serverless)
