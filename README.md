@@ -70,11 +70,11 @@ brew install --cask google-cloud-sdk
 gcloud auth login
 gcloud config set project YOUR_PROJECT_ID
 
-# TODO need to know the purpose
+# Enable GCP services. Build and push the Docker image
 gcloud services enable cloudbuild.googleapis.com run.googleapis.com
 gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/fraud-detect-api
 
-# TODO need to know the purpose . git ignored need to be uploaded to the cloud
+# Control what gets uploaded to Cloud Build make sure all required files are uploaded and unnecessary files are not.
 echo '.git' > .gcloudignore
 echo '!model.joblib' >> .gcloudignore
 
@@ -88,12 +88,11 @@ gcloud run deploy fraud-detect-api \
   --concurrency 10
 ```
 
-# TODO clean up
-* Concurrency 10 - Default 80. Standard Python and scikit-learn models process requests one at a time (single-threaded). If you allowed 80 requests to hit one container simultaneously, 79 of them would be stuck in line waiting for the CPU. Your load-test would report massive latency delays. By dropping it to 10, you allow a small queue, but you force Google Cloud  to spin up a new container much earlier when traffic spikes, keeping your API responsive.
-* Max Instance 10 - Default 100. The "Why": Since you will be running an automated script to hammer this API with traffic, Cloud Run's default behavior would be to spin up dozens or hundreds of servers instantly to handle the load. Capping this at 10 puts a hard ceiling on your infrastructure. It guarantees that no matter how aggressive your test script gets, you won't accidentally burn through your student free-tier credits.
-* Memory 1Gi - Default 512Mi. The "Why": Machine learning models are memory-hungry. When your container starts, it has to load the entire operating system, the FastAPI framework, and unpack your serialized joblib Random Forest model entirely into RAM. 512 Megabytes is dangerously close to the limit and often causes "Out of Memory" (OOM) crashes during inference. 1 Gigabyte gives the API plenty of breathing room to process incoming transaction data. 
-* Closest region us-west1 - Network latency—the physical time it takes for a signal to travel across fiber optic cables—can skew your benchmark results. If your testing script runs on a laptop in California, but your API is in Virginia (us-east4), every request takes an extra 60+ milliseconds just traveling across the country. Deploying to us-west1 (Oregon) ensures the API is geographically close to you, meaning your benchmark will accurately measure the processing time of the model rather than internet travel time.
-* Removed image tag `--image gcr.io/YOUR_PROJECT_ID/fraud-detect-api \` because it was not generated so its not found, 
+### Container Choice:
+* Concurrency 10 - Default 80. Standard Python and scikit-learn models process requests one at a time (single-threaded). If 80 requests hit one container simultaneously, 79 of them would be stuck in line waiting for the CPU. The load-test would report massive latency delays. By dropping it to 10 forces Google Cloud to spin up a new container much earlier when traffic spikes, keeping the API responsive.
+* Max Instance 10 - Default 100. The "Why": To run an automated script to hammer this API with traffic, Cloud Run's default behavior would be to spin up dozens or hundreds of servers instantly to handle the load. Capping this at 10 puts a hard ceiling on the infrastructure. It guarantees that no matter how aggressive the test script gets, it won't accidentally burn through the credits.
+* Memory 1Gi - Default 512Mi. Machine learning models are memory-hungry. When the container starts, it has to load the entire operating system, the FastAPI framework, and unpack the serialized joblib Random Forest model entirely into RAM. 512 Megabytes is dangerously close to the limit and often causes "Out of Memory" (OOM) crashes during inference. 1 Gigabyte gives the API plenty of breathing room to process incoming transaction data. 
+* Closest region us-west1 - Network latency—the physical time it takes for a signal to travel across fiber optic cables—can skew benchmark results. If the testing script runs on a laptop in California, but the API is in Virginia (us-east4), every request takes an extra 60+ milliseconds just traveling across the country. Deploying to us-west1 (Oregon) ensures the API is geographically close to Vancouver, meaning the benchmark will accurately measure the processing time of the model rather than internet travel time.
 
 ### Pause instance
 ```bash
