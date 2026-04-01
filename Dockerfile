@@ -1,8 +1,4 @@
 # Dockerfile — Cloud Run (Containerized Deployment)
-# ===================================================
-# Builds a minimal production image for the fraud detection API.
-
-#
 # Build:
 #   docker build -t fraud-api .
 #
@@ -17,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install dependencies first (layer cached unless requirements.txt changes)
+# Install dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -32,5 +28,5 @@ ENV PORT=8080
 
 EXPOSE 8080
 
-# Use uvicorn with a single worker — Cloud Run scales via instances, not workers
+# Use uvicorn with a single worker
 CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1"]
