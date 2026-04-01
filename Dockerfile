@@ -1,7 +1,7 @@
 # Dockerfile — Cloud Run (Containerized Deployment)
 # ===================================================
 # Builds a minimal production image for the fraud detection API.
-# Deployed to Google Cloud Run.
+
 #
 # Build:
 #   docker build -t fraud-api .
