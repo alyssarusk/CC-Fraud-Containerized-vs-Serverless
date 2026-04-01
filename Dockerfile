@@ -4,19 +4,10 @@
 # Deployed to Google Cloud Run.
 #
 # Build:
-#   docker build -t fraud-detect-api .
+#   docker build -t fraud-api .
 #
 # Run locally:
-#   docker run -p 8080:8080 fraud-detect-api
-#
-# Deploy to Cloud Run:
-#   gcloud run deploy fraud-detect-api \
-#     --image gcr.io/YOUR_PROJECT_ID/fraud-detect-api \
-#     --platform managed \
-#     --allow-unauthenticated \
-#     --region us-central1 \
-#     --memory 512Mi \
-#     --concurrency 80
+#   docker run -p 8080:8080 fraud-api
 
 FROM python:3.11-slim
 
