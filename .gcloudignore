@@ -18,7 +18,4 @@ node_modules
 !scaler.joblib
 !model_info.json
 
- 
- 
-.git
-!model.joblib
+
