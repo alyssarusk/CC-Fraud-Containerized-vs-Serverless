@@ -1,0 +1,3 @@
+endpoint,total_requests,successful,failed,success_rate_pct,avg_ms,median_ms,min_ms,max_ms,p95_ms,p99_ms,throughput_rps,cold_start_ms,wall_time_s
+container,1000,1000,0,100.0,974.8302,346.8338,72.0873,6320.844,3135.8725,5397.9115,45.263,406.7163,22.0931
+serverless,1000,1000,0,100.0,664.9835,228.7403,67.3537,6914.4703,2034.7265,2982.1137,67.2586,267.1625,14.868
