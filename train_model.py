@@ -4,8 +4,8 @@ Credit Card Fraud Detection - Model Training Script
 Trains a Random Forest classifier using scikit-learn.
 
 Outputs:
-  model.joblib   — serialized Random Forest classifier
-  scaler.joblib  — fitted StandardScaler (for Amount/Time features)
+  model.joblib — serialized Random Forest classifier
+  scaler.joblib — fitted StandardScaler (for Amount/Time features)
   model_info.json — metadata about the trained model
 
 Expected dataset columns:
@@ -49,10 +49,10 @@ TEST_SIZE = 0.2
 
 # Random Forest hyperparameters
 # 100 trees: strong performance without making the artifact unnecessarily large
-# (important for serverless cold-start — fewer trees = smaller model file)
+# Important for serverless cold-start -> fewer trees = smaller model file
 N_ESTIMATORS = 100
-MAX_DEPTH = None  # grow full trees; the ensemble handles overfitting
-N_JOBS = -1    # use all available CPU cores during training
+MAX_DEPTH = None # grow full trees; the ensemble handles overfitting
+N_JOBS = -1 # use all available CPU cores during training
 
 
 ###
@@ -113,7 +113,7 @@ def split_data(X, y):
         X, y,
         test_size=TEST_SIZE,
         random_state=RANDOM_STATE,
-        stratify=y,          # preserve class ratio in both splits
+        stratify=y, # preserve class ratio in both splits
     )
 
     print(f"      Train: {X_train.shape[0]:,} samples  |  "
@@ -132,9 +132,9 @@ def apply_smote(X_train, y_train):
     SMOTE generates synthetic minority-class (fraud) samples by interpolating
     between existing fraud transactions and their nearest neighbours.
 
-    IMPORTANT: We apply SMOTE after the train/test split. Applying it before
-    would cause data leakage — synthetic samples derived from test-set points
-    would inflate evaluation metrics artificially.
+    IMPORTANT: Apply SMOTE after the train/test split. 
+    Applying it before would cause data leakage 
+    (synthetic samples derived from test-set points would inflate evaluation metrics artificially)
     """
     print("\n[4/6] Applying SMOTE to training set only")
     print(f"      Before — Legitimate: {(y_train == 0).sum():,}  |  "
@@ -161,7 +161,7 @@ def train_model(X_train, y_train) -> RandomForestClassifier:
         max_depth=MAX_DEPTH,
         random_state=RANDOM_STATE,
         n_jobs=N_JOBS,
-        class_weight="balanced",  # secondary guard against imbalance
+        class_weight="balanced", # secondary guard against imbalance
     )
 
     t0 = time.time()
@@ -182,7 +182,7 @@ def evaluate(model, X_test, y_test) -> dict:
     y_pred_prob = model.predict_proba(X_test)[:, 1]
 
     auc_roc = roc_auc_score(y_test, y_pred_prob)
-    auc_pr = average_precision_score(y_test, y_pred_prob)  # AUC-PR: better for extreme imbalance
+    auc_pr = average_precision_score(y_test, y_pred_prob) # AUC-PR: better for extreme imbalance
     f1 = f1_score(y_test, y_pred)
     prec = precision_score(y_test, y_pred)
     rec = recall_score(y_test, y_pred)
@@ -218,7 +218,7 @@ def save_artifacts(model, scaler, feature_cols, metrics, training_time, output_d
     scaler_path = os.path.join(output_dir, "scaler.joblib")
     info_path = os.path.join(output_dir, "model_info.json")
 
-    joblib.dump(model,  model_path,  compress=3)  # compress=3 keeps file small for deployment
+    joblib.dump(model,  model_path,  compress=3) # compress=3 keeps file small for deployment
     joblib.dump(scaler, scaler_path, compress=3)
 
     model_info = {
