@@ -2,7 +2,6 @@
 """
 =============================================================================
   Fraud Detection API — Architecture Performance Tester
-  Author  : Mohsen (Testing & Metrics)
   Project : Credit Card Fraud Detection — Container vs Serverless Comparison
 =============================================================================
 
@@ -30,7 +29,7 @@ Usage
   python fraud_api_tester.py \
       --container  https://your-cloud-run-url/predict \
       --serverless https://your-cloud-function-url/predict \
-      --requests   200 \
+      --requests   100 \
       --concurrency 10 \
       --dataset    ./dataset/creditcard.csv
 
