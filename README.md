@@ -6,6 +6,7 @@
 ## Project Structure
 
 ```
+├── output/             # Testing output in HTML
 ├── train_model.py      # Train the Random Forest model
 ├── api.py              # FastAPI inference application (shared by both deployments)
 ├── main.py             # Cloud Functions entrypoint
