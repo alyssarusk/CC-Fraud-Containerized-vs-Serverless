@@ -169,6 +169,13 @@ def get_model_info():
     """Returns metadata about the loaded model and its training metrics."""
     return model_info
 
+@app.get("/startup-info")
+def startup_info():
+    return {
+        "model_source": f"gs://{BUCKET_NAME}/{MODEL_BLOB}",
+        "artifact_fetch_time_ms": round(fetch_time_ms, 1),
+        "feature_count": len(FEATURE_COLS),
+    }
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(transaction: Transaction):
