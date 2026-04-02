@@ -31,13 +31,36 @@ Deploy command:
 #from mangum import Mangum
 #gcf_entrypoint = Mangum(app, lifespan="off")
 
-
+import os
+import joblib
 import asyncio
 import functions_framework
+from google.cloud import storage
 from api import app as asgi_app
+
+_model = None
+_scaler = None
+
+def _load_model_from_gcs():
+    global _model, _scaler
+    if _model is not None:
+        return  # warm request, skip
+
+    client = storage.Client()
+    bucket = client.bucket(os.environ["MODEL_BUCKET"])
+
+    for env_key, tmp_path in [
+        ("MODEL_PATH",  "/tmp/model.joblib"),
+        ("SCALER_PATH", "/tmp/scaler.joblib"),
+    ]:
+        bucket.blob(os.environ[env_key]).download_to_filename(tmp_path)
+
+    _model = joblib.load("/tmp/model.joblib")
+    _scaler = joblib.load("/tmp/scaler.joblib")
 
 @functions_framework.http
 def gcf_entrypoint(request):
+    _load_model_from_gcs()
     body = request.get_data()
     scope = {
         "type": "http",

@@ -34,32 +34,30 @@ from google.cloud import storage
 # into the deployment. Cold-start time now includes the network fetch.
 ###
 
-BUCKET_NAME = os.environ.get("MODEL_BUCKET", "fraud-model-files")
-MODEL_BLOB = os.environ.get("MODEL_BLOB", "model.joblib")
-SCALER_BLOB = os.environ.get("SCALER_BLOB", "scaler.joblib")
-INFO_BLOB = os.environ.get("INFO_BLOB", "model_info.json")
+model = None
+scaler = None
+model_info = None
+fetch_time_ms = 0.0
+FEATURE_COLS = []
 
-def download_blob_to_memory(bucket, blob_name: str) -> bytes:
-    blob = bucket.blob(blob_name)
-    return blob.download_as_bytes()
+def _load_artifacts():
+    global model, scaler, model_info, fetch_time_ms, FEATURE_COLS
+    if model is not None:
+        return  # already loaded, warm request
 
-print(f"Fetching model artifacts from gs://{BUCKET_NAME}/")
-t0 = time.time()
+    print(f"Fetching model artifacts from gs://{BUCKET_NAME}/")
+    t0 = time.time()
 
-gcs_client = storage.Client()
-bucket = gcs_client.bucket(BUCKET_NAME)
+    gcs_client = storage.Client()
+    bucket = gcs_client.bucket(BUCKET_NAME)
 
-model = joblib.load(io.BytesIO(download_blob_to_memory(bucket, MODEL_BLOB)))
-scaler = joblib.load(io.BytesIO(download_blob_to_memory(bucket, SCALER_BLOB)))
-model_info = json.loads(download_blob_to_memory(bucket, INFO_BLOB))
+    model      = joblib.load(io.BytesIO(download_blob_to_memory(bucket, MODEL_BLOB)))
+    scaler     = joblib.load(io.BytesIO(download_blob_to_memory(bucket, SCALER_BLOB)))
+    model_info = json.loads(download_blob_to_memory(bucket, INFO_BLOB))
 
-fetch_time_ms = (time.time() - t0) * 1000
-print(f"Artifacts loaded in {fetch_time_ms:.0f}ms from GCS")
-
-FEATURE_COLS = model_info["feature_columns"]
-print(f"Model loaded. Features: {len(FEATURE_COLS)}  |  "
-      f"AUC-ROC: {model_info['metrics']['auc_roc']}")
-
+    fetch_time_ms = (time.time() - t0) * 1000
+    FEATURE_COLS  = model_info["feature_columns"]
+    print(f"Artifacts loaded in {fetch_time_ms:.0f}ms")
 
 ###
 # App
@@ -160,17 +158,20 @@ def prepare_features(transaction: Transaction) -> np.ndarray:
 
 @app.get("/health")
 def health():
+    _load_artifacts()
     """Liveness check — used by Cloud Run and load balancers."""
     return {"status": "ok"}
 
 
 @app.get("/model-info")
 def get_model_info():
+    _load_artifacts()
     """Returns metadata about the loaded model and its training metrics."""
     return model_info
 
 @app.get("/startup-info")
 def startup_info():
+    _load_artifacts()
     return {
         "model_source": f"gs://{BUCKET_NAME}/{MODEL_BLOB}",
         "artifact_fetch_time_ms": round(fetch_time_ms, 1),
@@ -179,6 +180,7 @@ def startup_info():
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(transaction: Transaction):
+    _load_artifacts()
     """
     Predict whether a single transaction is fraudulent.
     Returns the class label, fraud probability, and inference time.
@@ -205,6 +207,7 @@ def predict(transaction: Transaction):
 
 @app.post("/predict-batch", response_model=BatchResponse)
 def predict_batch(request: BatchRequest):
+    _load_artifacts()
     """
     Predict fraud for a batch of transactions in a single request.
     Useful for throughput testing.
