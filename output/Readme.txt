@@ -1,1 +1,1 @@
-### Output Folder ###
+# Output folder containing comparison report files 

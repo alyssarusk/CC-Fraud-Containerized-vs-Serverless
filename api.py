@@ -1,15 +1,14 @@
 """
 Credit Card Fraud Detection - Inference API
 ===========================================
-Stateless FastAPI application that loads the trained Random Forest model
-and serves predictions. Identical logic is used for both the containerized
-(Cloud Run) and serverless (Cloud Functions) deployments — only the
-entrypoint wrapper differs.
+Stateless FastAPI application that loads the trained Random Forest model and serves predictions. 
+Identical logic is used for both the containerized (Cloud Run) and serverless (Cloud Functions) deployments 
+— only the entrypoint wrapper differs.
 
 Endpoints:
-  GET  /health       — liveness check
-  GET  /model-info   — model metadata and training metrics
-  POST /predict      — predict fraud on a single transaction
+  GET  /health - liveness check
+  GET  /model-info - model metadata and training metrics
+  POST /predict - predict fraud on a single transaction
   POST /predict-batch — predict fraud on multiple transactions
 
 Usage (local):
@@ -17,40 +16,61 @@ Usage (local):
 """
 
 import json
+import io
 import os
 import time
 from typing import List
+
+BUCKET_NAME = os.environ.get("MODEL_BUCKET", "fraud-model-files")
+MODEL_BLOB = os.environ.get("MODEL_BLOB", "model.joblib")
+SCALER_BLOB = os.environ.get("SCALER_BLOB", "scaler.joblib")
+INFO_BLOB = os.environ.get("INFO_BLOB", "model_info.json")
+
+def download_blob_to_memory(bucket, blob_name: str) -> bytes:
+    blob = bucket.blob(blob_name)
+    return blob.download_as_bytes()
 
 import joblib
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from google.cloud import storage
 
-# ---------------------------------------------------------------------------
-# Load model artifacts at startup (once, not per-request)
-# This is critical for performance — especially in containers where the model
-# persists in memory between requests (unlike cold serverless invocations).
-# ---------------------------------------------------------------------------
+###
+# Load model artifacts from Cloud Storage at startup
+# This reflects real production behaviour
+# Model lives in GCS, not baked into the deployment
+# Cold-start time now includes the network fetch.
+###
 
-MODEL_PATH  = os.environ.get("MODEL_PATH",  "model.joblib")
-SCALER_PATH = os.environ.get("SCALER_PATH", "scaler.joblib")
-INFO_PATH   = os.environ.get("INFO_PATH",   "model_info.json")
+model = None
+scaler = None
+model_info = None
+fetch_time_ms = 0.0
+FEATURE_COLS = []
 
-print(f"Loading model from: {MODEL_PATH}")
-model  = joblib.load(MODEL_PATH)
-scaler = joblib.load(SCALER_PATH)
+def _load_artifacts():
+    global model, scaler, model_info, fetch_time_ms, FEATURE_COLS
+    if model is not None:
+        return  # already loaded, warm request
 
-with open(INFO_PATH) as f:
-    model_info = json.load(f)
+    print(f"Fetching model artifacts from gs://{BUCKET_NAME}/")
+    t0 = time.time()
 
-FEATURE_COLS = model_info["feature_columns"]
-print(f"Model loaded. Features: {len(FEATURE_COLS)}  |  "
-      f"AUC-ROC: {model_info['metrics']['auc_roc']}")
+    gcs_client = storage.Client()
+    bucket = gcs_client.bucket(BUCKET_NAME)
 
+    model = joblib.load(io.BytesIO(download_blob_to_memory(bucket, MODEL_BLOB)))
+    scaler = joblib.load(io.BytesIO(download_blob_to_memory(bucket, SCALER_BLOB)))
+    model_info = json.loads(download_blob_to_memory(bucket, INFO_BLOB))
 
-# ---------------------------------------------------------------------------
+    fetch_time_ms = (time.time() - t0) * 1000
+    FEATURE_COLS = model_info["feature_columns"]
+    print(f"Artifacts loaded in {fetch_time_ms:.0f}ms")
+
+###
 # App
-# ---------------------------------------------------------------------------
+###
 
 app = FastAPI(
     title="Fraud Detection API",
@@ -59,9 +79,9 @@ app = FastAPI(
 )
 
 
-# ---------------------------------------------------------------------------
+###
 # Request / Response schemas
-# ---------------------------------------------------------------------------
+###
 
 class Transaction(BaseModel):
     """
@@ -118,9 +138,9 @@ class BatchResponse(BaseModel):
     total_time_ms:     float
 
 
-# ---------------------------------------------------------------------------
+###
 # Preprocessing helper (mirrors train_model.py logic)
-# ---------------------------------------------------------------------------
+###
 
 def prepare_features(transaction: Transaction) -> np.ndarray:
     """
@@ -128,12 +148,12 @@ def prepare_features(transaction: Transaction) -> np.ndarray:
     feature vector in the same column order used during training.
     """
     amount_scaled = scaler.transform([[transaction.Amount]])[0][0]
-    time_scaled   = scaler.transform([[transaction.Time]])[0][0]
+    time_scaled = scaler.transform([[transaction.Time]])[0][0]
 
     # Build feature dict matching training column order
     data = transaction.dict()
     data["Amount_scaled"] = amount_scaled
-    data["Time_scaled"]   = time_scaled
+    data["Time_scaled"] = time_scaled
     data.pop("Amount")
     data.pop("Time")
 
@@ -141,24 +161,35 @@ def prepare_features(transaction: Transaction) -> np.ndarray:
     return vector
 
 
-# ---------------------------------------------------------------------------
+###
 # Routes
-# ---------------------------------------------------------------------------
+###
 
 @app.get("/health")
 def health():
+    _load_artifacts()
     """Liveness check — used by Cloud Run and load balancers."""
     return {"status": "ok"}
 
 
 @app.get("/model-info")
 def get_model_info():
+    _load_artifacts()
     """Returns metadata about the loaded model and its training metrics."""
     return model_info
 
+@app.get("/startup-info")
+def startup_info():
+    _load_artifacts()
+    return {
+        "model_source": f"gs://{BUCKET_NAME}/{MODEL_BLOB}",
+        "artifact_fetch_time_ms": round(fetch_time_ms, 1),
+        "feature_count": len(FEATURE_COLS),
+    }
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(transaction: Transaction):
+    _load_artifacts()
     """
     Predict whether a single transaction is fraudulent.
     Returns the class label, fraud probability, and inference time.
@@ -166,8 +197,8 @@ def predict(transaction: Transaction):
     try:
         t0 = time.time()
 
-        features          = prepare_features(transaction)
-        prediction        = int(model.predict(features)[0])
+        features = prepare_features(transaction)
+        prediction = int(model.predict(features)[0])
         fraud_probability = float(model.predict_proba(features)[0][1])
 
         inference_ms = (time.time() - t0) * 1000
@@ -185,6 +216,7 @@ def predict(transaction: Transaction):
 
 @app.post("/predict-batch", response_model=BatchResponse)
 def predict_batch(request: BatchRequest):
+    _load_artifacts()
     """
     Predict fraud for a batch of transactions in a single request.
     Useful for throughput testing.
@@ -197,8 +229,8 @@ def predict_batch(request: BatchRequest):
 
         results = []
         for txn in request.transactions:
-            features          = prepare_features(txn)
-            prediction        = int(model.predict(features)[0])
+            features = prepare_features(txn)
+            prediction = int(model.predict(features)[0])
             fraud_probability = float(model.predict_proba(features)[0][1])
 
             results.append(PredictionResponse(

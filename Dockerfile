@@ -18,9 +18,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy model artifacts and application code
-COPY model.joblib  .
-COPY scaler.joblib .
-COPY model_info.json .
+COPY main.py       .
 COPY api.py        .
 
 # Cloud Run injects PORT env var (default 8080)

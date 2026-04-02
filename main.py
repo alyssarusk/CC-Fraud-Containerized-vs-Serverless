@@ -6,16 +6,7 @@ Cloud Functions expects a single callable that accepts a Flask-style
 request object — this adapter bridges that to FastAPI/ASGI.
 
 Deploy command:
-  gcloud functions deploy fraud-detect-fn \
-      --gen2 \
-      --runtime python311 \
-      --trigger-http \
-      --allow-unauthenticated \
-      --entry-point gcf_entrypoint \
-      --source . \
-      --region us-west1 \
-      --memory 512MB \
-      --timeout 60s
+  gcloud functions deploy fraud-detect-fn-v2 --gen2 --runtime python311 --trigger-http --allow-unauthenticated --entry-point gcf_entrypoint --source . --region us-west1 --memory 512MB --timeout 60s --set-env-vars "MODEL_BUCKET=fraud-model-files,MODEL_BLOB=model.joblib,SCALER_BLOB=scaler.joblib,INFO_BLOB=model_info.json"
 """
 
 #import functions_framework
@@ -34,6 +25,7 @@ Deploy command:
 
 import asyncio
 import functions_framework
+from flask import Response
 from api import app as asgi_app
 
 @functions_framework.http
@@ -65,6 +57,5 @@ def gcf_entrypoint(request):
 
     asyncio.new_event_loop().run_until_complete(asgi_app(scope, receive, send))
 
-    from flask import Response
     headers = {k.decode(): v.decode() for k, v in response["headers"]}
     return Response(response["body"], status=response["status"], headers=headers)
