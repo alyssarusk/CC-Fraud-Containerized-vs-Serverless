@@ -34,10 +34,10 @@ from google.cloud import storage
 # into the deployment. Cold-start time now includes the network fetch.
 ###
 
-BUCKET_NAME = os.environ.get("MODEL_BUCKET",  "your-fraud-model-bucket")
-MODEL_BLOB = os.environ.get("MODEL_BLOB",    "model.joblib")
-SCALER_BLOB = os.environ.get("SCALER_BLOB",   "scaler.joblib")
-INFO_BLOB = os.environ.get("INFO_BLOB",      "model_info.json")
+BUCKET_NAME = os.environ.get("MODEL_BUCKET", "fraud-model-files")
+MODEL_BLOB = os.environ.get("MODEL_BLOB", "model.joblib")
+SCALER_BLOB = os.environ.get("SCALER_BLOB", "scaler.joblib")
+INFO_BLOB = os.environ.get("INFO_BLOB", "model_info.json")
 
 def download_blob_to_memory(bucket, blob_name: str) -> bytes:
     blob = bucket.blob(blob_name)
