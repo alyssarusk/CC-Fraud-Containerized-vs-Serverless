@@ -17,6 +17,7 @@ Usage (local):
 """
 
 import json
+import io
 import os
 import time
 from typing import List
@@ -25,32 +26,44 @@ import joblib
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from google.cloud import storage
 
-# ---------------------------------------------------------------------------
-# Load model artifacts at startup (once, not per-request)
-# This is critical for performance — especially in containers where the model
-# persists in memory between requests (unlike cold serverless invocations).
-# ---------------------------------------------------------------------------
+###
+# Load model artifacts from Cloud Storage at startup
+# This reflects real production behaviour — model lives in GCS, not baked
+# into the deployment. Cold-start time now includes the network fetch.
+###
 
-MODEL_PATH  = os.environ.get("MODEL_PATH",  "model.joblib")
-SCALER_PATH = os.environ.get("SCALER_PATH", "scaler.joblib")
-INFO_PATH   = os.environ.get("INFO_PATH",   "model_info.json")
+BUCKET_NAME = os.environ.get("MODEL_BUCKET",  "your-fraud-model-bucket")
+MODEL_BLOB = os.environ.get("MODEL_BLOB",    "model.joblib")
+SCALER_BLOB = os.environ.get("SCALER_BLOB",   "scaler.joblib")
+INFO_BLOB = os.environ.get("INFO_BLOB",      "model_info.json")
 
-print(f"Loading model from: {MODEL_PATH}")
-model  = joblib.load(MODEL_PATH)
-scaler = joblib.load(SCALER_PATH)
+def download_blob_to_memory(bucket, blob_name: str) -> bytes:
+    blob = bucket.blob(blob_name)
+    return blob.download_as_bytes()
 
-with open(INFO_PATH) as f:
-    model_info = json.load(f)
+print(f"Fetching model artifacts from gs://{BUCKET_NAME}/")
+t0 = time.time()
+
+gcs_client = storage.Client()
+bucket = gcs_client.bucket(BUCKET_NAME)
+
+model = joblib.load(io.BytesIO(download_blob_to_memory(bucket, MODEL_BLOB)))
+scaler = joblib.load(io.BytesIO(download_blob_to_memory(bucket, SCALER_BLOB)))
+model_info = json.loads(download_blob_to_memory(bucket, INFO_BLOB))
+
+fetch_time_ms = (time.time() - t0) * 1000
+print(f"Artifacts loaded in {fetch_time_ms:.0f}ms from GCS")
 
 FEATURE_COLS = model_info["feature_columns"]
 print(f"Model loaded. Features: {len(FEATURE_COLS)}  |  "
       f"AUC-ROC: {model_info['metrics']['auc_roc']}")
 
 
-# ---------------------------------------------------------------------------
+###
 # App
-# ---------------------------------------------------------------------------
+###
 
 app = FastAPI(
     title="Fraud Detection API",
@@ -59,9 +72,9 @@ app = FastAPI(
 )
 
 
-# ---------------------------------------------------------------------------
+###
 # Request / Response schemas
-# ---------------------------------------------------------------------------
+###
 
 class Transaction(BaseModel):
     """
@@ -118,9 +131,9 @@ class BatchResponse(BaseModel):
     total_time_ms:     float
 
 
-# ---------------------------------------------------------------------------
+###
 # Preprocessing helper (mirrors train_model.py logic)
-# ---------------------------------------------------------------------------
+###
 
 def prepare_features(transaction: Transaction) -> np.ndarray:
     """
@@ -128,12 +141,12 @@ def prepare_features(transaction: Transaction) -> np.ndarray:
     feature vector in the same column order used during training.
     """
     amount_scaled = scaler.transform([[transaction.Amount]])[0][0]
-    time_scaled   = scaler.transform([[transaction.Time]])[0][0]
+    time_scaled = scaler.transform([[transaction.Time]])[0][0]
 
     # Build feature dict matching training column order
     data = transaction.dict()
     data["Amount_scaled"] = amount_scaled
-    data["Time_scaled"]   = time_scaled
+    data["Time_scaled"] = time_scaled
     data.pop("Amount")
     data.pop("Time")
 
@@ -141,9 +154,9 @@ def prepare_features(transaction: Transaction) -> np.ndarray:
     return vector
 
 
-# ---------------------------------------------------------------------------
+###
 # Routes
-# ---------------------------------------------------------------------------
+###
 
 @app.get("/health")
 def health():
@@ -166,8 +179,8 @@ def predict(transaction: Transaction):
     try:
         t0 = time.time()
 
-        features          = prepare_features(transaction)
-        prediction        = int(model.predict(features)[0])
+        features = prepare_features(transaction)
+        prediction = int(model.predict(features)[0])
         fraud_probability = float(model.predict_proba(features)[0][1])
 
         inference_ms = (time.time() - t0) * 1000
@@ -197,8 +210,8 @@ def predict_batch(request: BatchRequest):
 
         results = []
         for txn in request.transactions:
-            features          = prepare_features(txn)
-            prediction        = int(model.predict(features)[0])
+            features = prepare_features(txn)
+            prediction = int(model.predict(features)[0])
             fraud_probability = float(model.predict_proba(features)[0][1])
 
             results.append(PredictionResponse(
