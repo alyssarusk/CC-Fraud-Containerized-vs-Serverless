@@ -1,15 +1,14 @@
 """
 Credit Card Fraud Detection - Inference API
 ===========================================
-Stateless FastAPI application that loads the trained Random Forest model
-and serves predictions. Identical logic is used for both the containerized
-(Cloud Run) and serverless (Cloud Functions) deployments — only the
-entrypoint wrapper differs.
+Stateless FastAPI application that loads the trained Random Forest model and serves predictions. 
+Identical logic is used for both the containerized (Cloud Run) and serverless (Cloud Functions) deployments 
+— only the entrypoint wrapper differs.
 
 Endpoints:
-  GET  /health       — liveness check
-  GET  /model-info   — model metadata and training metrics
-  POST /predict      — predict fraud on a single transaction
+  GET  /health - liveness check
+  GET  /model-info - model metadata and training metrics
+  POST /predict - predict fraud on a single transaction
   POST /predict-batch — predict fraud on multiple transactions
 
 Usage (local):
@@ -30,8 +29,9 @@ from google.cloud import storage
 
 ###
 # Load model artifacts from Cloud Storage at startup
-# This reflects real production behaviour — model lives in GCS, not baked
-# into the deployment. Cold-start time now includes the network fetch.
+# This reflects real production behaviour
+# Model lives in GCS, not baked into the deployment
+# Cold-start time now includes the network fetch.
 ###
 
 model = None
@@ -51,12 +51,12 @@ def _load_artifacts():
     gcs_client = storage.Client()
     bucket = gcs_client.bucket(BUCKET_NAME)
 
-    model      = joblib.load(io.BytesIO(download_blob_to_memory(bucket, MODEL_BLOB)))
-    scaler     = joblib.load(io.BytesIO(download_blob_to_memory(bucket, SCALER_BLOB)))
+    model = joblib.load(io.BytesIO(download_blob_to_memory(bucket, MODEL_BLOB)))
+    scaler = joblib.load(io.BytesIO(download_blob_to_memory(bucket, SCALER_BLOB)))
     model_info = json.loads(download_blob_to_memory(bucket, INFO_BLOB))
 
     fetch_time_ms = (time.time() - t0) * 1000
-    FEATURE_COLS  = model_info["feature_columns"]
+    FEATURE_COLS = model_info["feature_columns"]
     print(f"Artifacts loaded in {fetch_time_ms:.0f}ms")
 
 ###
