@@ -21,6 +21,15 @@ import os
 import time
 from typing import List
 
+BUCKET_NAME = os.environ.get("MODEL_BUCKET", "fraud-model-files")
+MODEL_BLOB = os.environ.get("MODEL_BLOB", "model.joblib")
+SCALER_BLOB = os.environ.get("SCALER_BLOB", "scaler.joblib")
+INFO_BLOB = os.environ.get("INFO_BLOB", "model_info.json")
+
+def download_blob_to_memory(bucket, blob_name: str) -> bytes:
+    blob = bucket.blob(blob_name)
+    return blob.download_as_bytes()
+
 import joblib
 import numpy as np
 from fastapi import FastAPI, HTTPException
