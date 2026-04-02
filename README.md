@@ -56,6 +56,14 @@ Container local test commands
 docker build -t fraud-api .
 docker image
 docker run -p 8080:8080 fraud-api
+
+# Container local test command with bucket for model
+docker run -p 8080:8080 \
+  -e MODEL_BUCKET=fraud-model-files \
+  -e GOOGLE_CLOUD_PROJECT=alpine-realm-485704-p5 \
+  -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/adc.json \
+  -v "/Users/nina/.config/gcloud/application_default_credentials.json":/tmp/adc.json:ro \
+  fraud-api
 ```
 
 ---
