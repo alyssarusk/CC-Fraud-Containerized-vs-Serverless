@@ -1,0 +1,9 @@
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: fraud-api-backend-config
+spec:
+  healthCheck:
+    checkIntervalSec: 30
+    type: HTTP
+    requestPath: /health

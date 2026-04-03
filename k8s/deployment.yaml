@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: fraud-api
-          image: us-west1-docker.pkg.dev/alpine-realm-485704-p5/cloud-run-source-deploy/fraud-detect-api-bucket:container
+          image: us-west1-docker.pkg.dev/alpine-realm-485704-p5/cloud-run-source-deploy/fraud-detect-api-bucket@sha256:ecddcb93be4e502603a406438c27c4e007726a6fa89bd2bbb3c8cb2be6c8ac4c
           ports:
             - containerPort: 8080
           env:
@@ -36,4 +36,5 @@ spec:
               path: /health
               port: 8080
             initialDelaySeconds: 10
-            periodSeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 5
