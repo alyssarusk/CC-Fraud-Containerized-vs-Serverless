@@ -1,0 +1,61 @@
+Logging to output/deploy-logs/gke_deploy_20260402_221648.log
+================================================
+  GKE Fraud API Deployment
+  Project : alpine-realm-485704-p5
+  container-api : fraud-container-api
+  Region  : us-west1-a
+================================================
+
+  1) Create GKE cluster
+  2) Image setup
+  3) Deploy
+  4) Full deployment (1, 2, 3)
+
+Choose step (defaul 4): 
+Step 1 - Creating GKE cluster: fraud-container-api
+Note: Your Pod address range (`--cluster-ipv4-cidr`) can accommodate at most 1008 node(s).
+Creating cluster fraud-container-api in us-west1-a...
+..............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................done.
+Created [https://container.googleapis.com/v1/projects/alpine-realm-485704-p5/zones/us-west1-a/clusters/fraud-container-api].
+To inspect the contents of your cluster, go to: https://console.cloud.google.com/kubernetes/workload_/gcloud/us-west1-a/fraud-container-api?project=alpine-realm-485704-p5
+kubeconfig entry generated for fraud-container-api.
+NAME                 LOCATION    MASTER_VERSION      MASTER_IP    MACHINE_TYPE  NODE_VERSION        NUM_NODES  STATUS   STACK_TYPE
+fraud-container-api  us-west1-a  1.35.1-gke.1396002  34.83.53.52  e2-medium     1.35.1-gke.1396002  1          RUNNING  IPV4
+Fetching cluster endpoint and auth data.
+kubeconfig entry generated for fraud-container-api.
+
+--------------------------------
+GKE ready: fraud-container-api
+Time: 332.00s
+--------------------------------
+
+Step 2 - Image setup
+  1) Use existing image
+  2) Build and push new image
+  Choose (default 1):   Image (default latest bucket image): 
+--------------------------------
+  Image: us-west1-docker.pkg.dev/alpine-realm-485704-p5/cloud-run-source-deploy/fraud-detect-api-bucket@sha256:ecddcb93be4e502603a406438c27c4e007726a6fa89bd2bbb3c8cb2be6c8ac4c
+  Time: 1.56s
+--------------------------------
+
+Step 3 - Deploy to GKE
+deployment.apps/fraud-api created
+service/fraud-api created
+  Waiting for pod to be ready
+Waiting for deployment "fraud-api" rollout to finish: 0 of 1 updated replicas are available...
+deployment "fraud-api" successfully rolled out
+  Waiting for external IP
+
+--------------------------------
+  External IP: 136.117.86.99
+  Time: 63.72s
+--------------------------------
+
+  Testing /health (retrying until ready)...
+  Response: {"status":"ok"}
+
+  API URL: http://136.117.86.99
+
+================================================
+ Total time: 412.53s
+================================================

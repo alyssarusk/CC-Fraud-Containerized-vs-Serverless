@@ -1,7 +1,13 @@
 #!/bin/bash
-# gke_deploy.sh — GKE deployment with step-by-step or full deploy
+# gke_deploy.sh - GKE deployment with step-by-step or full deploy
 
 set -e
+
+LOG_DIR="output/deploy-logs"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/gke_deploy_$(date +%Y%m%d_%H%M%S).log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+echo "Logging to $LOG_FILE"
 
 PROJECT_ID="alpine-realm-485704-p5"
 BASE_URI="us-west1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/fraud-detect-api-bucket"

@@ -156,7 +156,7 @@ gcloud compute networks create default \
 ### GKE Cluster Configuration
 * **Zone `us-west1-a`** - A zone is a specific data center within a region. Using a single zone (instead of `--region`) creates a zonal cluster which is simpler and cheaper for benchmarking. `us-west1-a` keeps it geographically close to Vancouver for accurate latency measurements, same reasoning as Cloud Run.
 * **Num nodes `1`** - One node means one VM running in the cluster. For benchmarking a single API this is enough - Kubernetes will schedule the pod on that node. More nodes would be needed for high availability in production.
-* **Machine type `e2-medium`** - 2 vCPU, 4GB RAM. Both `e2-micro` (1GB) and `e2-small` (2GB) are not viable for GKE. System pods alone (konnectivity-agent, metrics-server, event-exporter, gmp-operator, etc.) consume ~80% CPU and ~78% memory on an e2-small node, leaving only ~300MB RAM — not enough to schedule the fraud-api pod even with conservative resource requests. `e2-medium` with 4GB gives enough headroom after system pods for the app to run.
+* **Machine type `e2-medium`** - 2 vCPU, 4GB RAM. Both `e2-micro` (1GB) and `e2-small` (2GB) are not viable for GKE. System pods alone (konnectivity-agent, metrics-server, event-exporter, gmp-operator, etc.) consume ~80% CPU and ~78% memory on an e2-small node, leaving only ~300MB RAM - not enough to schedule the fraud-api pod even with conservative resource requests. `e2-medium` with 4GB gives enough headroom after system pods for the app to run.
 * **Scopes `storage-ro,cloud-platform`** - Grants the GKE nodes permission to read from Google Cloud Storage. Required because `api.py` pulls `model.joblib`, `scaler.joblib`, and `model_info.json` from the GCS bucket at startup. Without `storage-ro` the model download would get a 403 permission error.
 
 ### Kubernetes Manifest Configuration
@@ -171,6 +171,14 @@ Kubernetes has two separate resource settings that do different things:
 
 **LoadBalancer**
 `type: LoadBalancer` provisions a real GCP Cloud Load Balancer with a public external IP. This is the simplest way to expose a GKE service publicly but it is not free - GCP charges for the load balancer resource even when idle. For a short benchmarking project this is fine, but remember to delete the service (or the whole cluster) when done to avoid ongoing charges. An alternative for production would be an `Ingress` with a single load balancer shared across multiple services.
+
+**Readiness Probe**
+The readiness probe tells Kubernetes whether the pod is ready to receive traffic. Without it, Kubernetes would send requests to a pod the moment the container starts - before uvicorn has fully started up and before the model has loaded from GCS, causing requests to fail. The probe works by hitting `/health` on a schedule:
+- `initialDelaySeconds: 10` - wait 10 seconds after container start before the first check, giving uvicorn time to bind to the port
+- `periodSeconds: 30` - check every 30 seconds after that. Set to 30 (not the default 5) to reduce background noise during load testing - at 5s it fires 12 times per minute which shows up as constant traffic in logs and can skew latency measurements
+- `timeoutSeconds: 5` - how long to wait for a response before marking the probe as failed. The default is 1 second which is too short for a CPU-throttled pod (100m CPU request) - the pod responds to `/health` fine but under throttling it can take more than 1s, causing the probe to fail even though the pod is healthy
+
+During a rolling update (`kubectl apply`), Kubernetes also uses the readiness probe to know when the new pod is healthy before it terminates the old one - this is what enables zero-downtime redeploys. To update the config just run `kubectl apply -f k8s/deployment.yaml`, no delete needed.
 
 ### Deploy Steps
 
